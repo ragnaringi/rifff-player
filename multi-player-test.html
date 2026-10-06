@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RifffPlayer Multi-Instance Test</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 2rem;
+      font-family: system-ui, sans-serif;
+      background: #111;
+      color: #eee;
+    }
+
+    h1 {
+      margin-top: 0;
+    }
+
+    .players {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1rem;
+    }
+
+    .player-card {
+      padding: 1rem;
+      border: 1px solid #333;
+      border-radius: 0.75rem;
+      background: #1b1b1f;
+    }
+
+    .player-card h2 {
+      margin: 0 0 0.25rem;
+      font-size: 1.1rem;
+    }
+
+    .meta {
+      margin-bottom: 1rem;
+      color: #aaa;
+      font-size: 0.9rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    button {
+      padding: 0.5rem 0.75rem;
+      border: 0;
+      border-radius: 0.4rem;
+      cursor: pointer;
+      background: #eee;
+      color: #111;
+      font-weight: 600;
+    }
+
+    button.secondary {
+      background: #333;
+      color: #eee;
+    }
+
+    label {
+      display: grid;
+      gap: 0.25rem;
+      margin: 0.75rem 0;
+      font-size: 0.9rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+    }
+
+    .stems {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 1rem;
+    }
+
+    .stem-button {
+      width: 2rem;
+      height: 2rem;
+      padding: 0;
+      border-radius: 50%;
+      background: #555;
+      color: #fff;
+      font-size: 0.8rem;
+    }
+
+    .stem-button.muted {
+      opacity: 0.35;
+      background: #222;
+    }
+
+    .status {
+      margin-top: 0.75rem;
+      color: #aaa;
+      font-family: monospace;
+      font-size: 0.8rem;
+    }
+
+    .error {
+      color: #ff6b6b;
+    }
+  </style>
+</head>
+<body>
+<h1>RifffPlayer Multi-Instance Test</h1>
+
+<p>
+  This page creates two independent <code>RifffPlayer</code> instances using one shared
+  <code>AudioContext</code>.
+</p>
+
+<div class="players" id="players"></div>
+
+<script src="./src/ogg-vorbis-decoder.min.js"></script>
+<script type="module">
+  import {
+    RifffPlayer,
+    fetchRifffData,
+    getLayerColours,
+  } from "./src/rifff-entry.js";
+
+  const audioContext = new AudioContext();
+
+  const rifffs = [
+    {
+      name: "Player A",
+      id: "41510a10435311ed8a10405df04d7516",
+    },
+    {
+      name: "Player B",
+      id: "3052b5302ef411f0b5306449625d4a9f",
+    },
+  ];
+
+  const container = document.getElementById("players");
+
+  const createElement = (tag, className, textContent) => {
+    const element = document.createElement(tag);
+
+    if (className) {
+      element.className = className;
+    }
+
+    if (textContent) {
+      element.textContent = textContent;
+    }
+
+    return element;
+  };
+
+  const createRange = ({
+                         label,
+                         min,
+                         max,
+                         step,
+                         value,
+                         onInput,
+                       }) => {
+    const wrapper = createElement("label");
+    const labelText = createElement("span", null, label);
+    const input = document.createElement("input");
+
+    input.type = "range";
+    input.min = min;
+    input.max = max;
+    input.step = step;
+    input.value = value;
+
+    input.addEventListener("input", () => {
+      onInput(parseFloat(input.value));
+    });
+
+    wrapper.append(labelText, input);
+
+    return {
+      wrapper,
+      input,
+    };
+  };
+
+  const createPlayerCard = async ({ name, id }) => {
+    const card = createElement("section", "player-card");
+    const title = createElement("h2", null, `${name}: loading…`);
+    const meta = createElement("div", "meta", id);
+    const controls = createElement("div", "controls");
+    const stems = createElement("div", "stems");
+    const status = createElement("div", "status", "Loading…");
+
+    card.append(title, meta, controls, stems, status);
+    container.append(card);
+
+    try {
+      const rifffUrl = `https://api.endlesss.fm/api/v3/feed/shared_rifff/${id}`;
+      const sharedRifff = await fetchRifffData(rifffUrl);
+      const player = await RifffPlayer.fromSharedRifff(audioContext, sharedRifff, {
+        outputLevel: 0.75,
+        tapeStartTime: 0.6,
+        tapeStopTime: 1.0,
+      });
+
+      player.connect(audioContext.destination);
+
+      title.textContent = `${name}: ${player.title}`;
+      meta.textContent = `by ${player.creators.join(", ")}`;
+
+      const playButton = createElement("button", null, "Play");
+      const stopButton = createElement("button", "secondary", "Stop");
+      const tapeButton = createElement("button", "secondary", "Tape Toggle");
+
+      playButton.addEventListener("click", async () => {
+        await audioContext.resume();
+
+        const isPlaying = player.toggle();
+        playButton.textContent = isPlaying ? "Pause" : "Play";
+      });
+
+      stopButton.addEventListener("click", () => {
+        player.stop();
+        playButton.textContent = "Play";
+      });
+
+      tapeButton.addEventListener("click", async () => {
+        await audioContext.resume();
+
+        const isPlaying = player.toggle({
+          tapeStart: true,
+          tapeStop: true,
+        });
+
+        playButton.textContent = isPlaying ? "Pause" : "Play";
+      });
+
+      controls.append(playButton, stopButton, tapeButton);
+
+      const outputControl = createRange({
+        label: "Output level",
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+        value: player.outputLevel,
+        onInput: (value) => player.setOutputLevel(value),
+      });
+
+      const speedControl = createRange({
+        label: "Playback speed",
+        min: 0,
+        max: 2,
+        step: 0.01,
+        value: 1,
+        onInput: (value) => player.setRelativePlaybackRate(value),
+      });
+
+      card.append(outputControl.wrapper, speedControl.wrapper);
+
+      const layerColours = getLayerColours(player.rifff);
+
+      player.stems.forEach((stem, index) => {
+        const button = createElement("button", "stem-button", String(index + 1));
+        button.style.backgroundColor = layerColours[index] ?? "#555";
+        button.classList.toggle("muted", stem.muted);
+
+        button.addEventListener("click", () => {
+          const muted = !player.stems[index].muted;
+          player.setStemMuted(index, muted);
+          button.classList.toggle("muted", muted);
+        });
+
+        stems.append(button);
+      });
+
+      const updateStatus = () => {
+        const position = player.getPlaybackPosition();
+        const amplitudes = player.stems
+                .map((_, index) => player.getStemAmplitude(index).toFixed(2))
+                .join(" ");
+
+        status.textContent = [
+          `playing=${player.isPlaying}`,
+          `position=${position.toFixed(3)}`,
+          `amps=[${amplitudes}]`,
+        ].join(" | ");
+
+        requestAnimationFrame(updateStatus);
+      };
+
+      updateStatus();
+    } catch (error) {
+      title.textContent = `${name}: failed to load`;
+      status.classList.add("error");
+      status.textContent = error.message;
+      console.error(error);
+    }
+  };
+
+  await Promise.all(rifffs.map(createPlayerCard));
+</script>
+</body>
+</html>
