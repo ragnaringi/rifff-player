@@ -35,7 +35,7 @@ export class RifffPlayer extends StemsPlayer {
                 buffer,
                 gain: slot?.gain ?? 1,
                 muted: !(slot?.on ?? true),
-                playbackRate: loop.bps / rifffBps,
+                playbackRate: (rifffBps / loop.bps) * (slot?.playbackRate || 1),
                 loopEnd: loop.length / loop.sampleRate,
             };
         });
