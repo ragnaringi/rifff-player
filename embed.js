@@ -139,8 +139,9 @@ fetchRifffData(rifffUrl)
             updatePlayButton(isPlaying);
         });
 
-        muteButtons.forEach((button, index) => {
-            const stem = player.stems[index];
+        muteButtons.forEach((button, slotIndex) => {
+            const stemIndex = player.getStemIndexForSlot(slotIndex);
+            const stem = player.stems[stemIndex];
 
             if (!stem) {
                 button.style.display = "none";
@@ -148,12 +149,12 @@ fetchRifffData(rifffUrl)
             }
 
             button.on = stem.muted;
-            button.color = layerColours[index];
+            button.color = layerColours[slotIndex];
 
             button.addEventListener("click", () => {
-                const muted = !player.stems[index].muted;
+                const muted = !player.stems[stemIndex].muted;
 
-                player.setStemMuted(index, muted);
+                player.setStemMuted(stemIndex, muted);
                 button.on = muted;
             });
         });

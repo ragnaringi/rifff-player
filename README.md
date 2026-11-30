@@ -67,6 +67,17 @@ This package is intended for browser environments with Web Audio API support.
 
     player.play();
 
+## Using your own loader
+
+If you already fetch and decode the audio yourself (e.g. in a site-wide player),
+create a `RifffPlayer` from the Rifff document, its loops and one `AudioBuffer` per loop:
+
+    const player = RifffPlayer.fromRifff(audioContext, rifff, loops, audioBuffers);
+
+Stems are created in slot order and empty slots are skipped. Map a slot to its stem with:
+
+    const stemIndex = player.getStemIndexForSlot(slotIndex); // -1 if the slot is empty
+
 ## Controls
 
     player.play();
@@ -82,6 +93,12 @@ This package is intended for browser environments with Web Audio API support.
 
     const amplitude = player.getStemAmplitude(0);
     const position = player.getPlaybackPosition();
+
+    player.setSoloIndex(0);   // solo stem 0
+    player.setSoloIndex(-1);  // clear solo
+
+    // Fade out and release all audio nodes when you're done with a player
+    player.dispose();
 
 Optional tape-style transport effects:
 

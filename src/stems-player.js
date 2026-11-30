@@ -35,6 +35,7 @@ export class StemsPlayer {
         this.analyserNodes = [];
         this.basePlaybackRates = [];
         this._referenceStemIndex = 0;
+        this._soloIndex = -1;
 
         stems.forEach((stem) => this.addStem(stem));
     }
@@ -47,12 +48,15 @@ export class StemsPlayer {
                 loop = true,
                 loopStart = 0,
                 loopEnd = buffer?.duration,
+                startOffset = 0,
+                ...metadata
             }) {
         if (!buffer) {
             throw new Error("Cannot add a stem without an AudioBuffer.");
         }
 
         const stem = {
+            ...metadata,
             buffer,
             gain,
             muted,
@@ -60,6 +64,7 @@ export class StemsPlayer {
             loop,
             loopStart,
             loopEnd,
+            startOffset,
         };
 
         this.stems.push(stem);
@@ -70,6 +75,7 @@ export class StemsPlayer {
     }
 
     _createPlayerForStem(stem) {
+        const index = this.players.length;
         const player = new LooperNode(this.context, {
             gainRampTime: this.parameterRampTime,
             playbackRateRampTime: this.parameterRampTime,
@@ -80,7 +86,7 @@ export class StemsPlayer {
         player.loopEnd = stem.loopEnd;
         player.playbackRate = stem.playbackRate * this.relativePlaybackRate;
         player.gain = stem.gain;
-        player.muted = stem.muted;
+        player.muted = !this._isStemAudible(index);
 
         const analyser = this.context.createAnalyser();
         analyser.fftSize = this.analysisBufferSize;
@@ -139,8 +145,11 @@ export class StemsPlayer {
             return;
         }
 
-        for (const player of this.players) {
-            player.start();
+        const now = this.context.currentTime;
+
+        for (let i = 0; i < this.players.length; i++) {
+            const player = this.players[i];
+            player.start(now, this._getStartOffset(i));
 
             if (tapeStart) {
                 player.rampPlaybackRateTo(0, 0);
@@ -188,6 +197,25 @@ export class StemsPlayer {
         this.output.gain.value = 0;
     }
 
+    /**
+     * Fades out, stops and disconnects all audio nodes. The player can't be used
+     * afterwards; create a new one instead.
+     */
+    dispose({
+                fadeTime = this.fadeTime,
+            } = {}) {
+        const stopTime = this.context.currentTime + fadeTime;
+
+        this.isPlaying = false;
+        this.fadeTo(0, fadeTime);
+        this._stopPlayers(stopTime);
+
+        setTimeout(() => {
+            this._disconnectPlayers();
+            this.output.disconnect();
+        }, (fadeTime + 0.05) * 1000);
+    }
+
     fadeTo(gain, rampTime = this.fadeTime) {
         const now = this.context.currentTime;
         this.output.gain.cancelScheduledValues(now);
@@ -218,8 +246,41 @@ export class StemsPlayer {
             throw new RangeError(`No stem exists at index ${index}.`);
         }
 
-        player.muted = muted;
         this.stems[index].muted = muted;
+        player.muted = !this._isStemAudible(index);
+    }
+
+    get soloIndex() {
+        return this._soloIndex;
+    }
+
+    /** Solos the stem at `index`. Pass -1 to clear the solo. */
+    setSoloIndex(index) {
+        if (index !== -1 && !this.stems[index]) {
+            throw new RangeError(`No stem exists at index ${index}.`);
+        }
+
+        this._soloIndex = index;
+
+        for (let i = 0; i < this.players.length; i++) {
+            this.players[i].muted = !this._isStemAudible(i);
+        }
+    }
+
+    _isStemAudible(index) {
+        const soloed = this._soloIndex === -1 || this._soloIndex === index;
+        return soloed && !this.stems[index].muted;
+    }
+
+    _getStartOffset(index) {
+        const { loopStart, startOffset } = this.stems[index];
+        const loopDuration = this.getStemLoopDuration(index);
+
+        if (!startOffset || !(loopDuration > 0)) {
+            return loopStart;
+        }
+
+        return loopStart + (startOffset % loopDuration);
     }
 
     setStemGain(index, gain) {
