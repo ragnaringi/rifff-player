@@ -153,6 +153,7 @@ Useful query parameters:
 | `theme` | `dark`, `light` | Sets the embed theme |
 | `tapeStart` | `true`, `false` | Enables tape-start on resume |
 | `tapeStop` | `true`, `false` | Enables tape-stop on pause |
+| `showEmptySlots` | `true`, `false` | Shows empty slots as placeholders (default `true`); `false` hides them |
 
 Example:
 

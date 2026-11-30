@@ -89,6 +89,7 @@ const booleanParam = (name, defaultValue = false) => {
 
 const tapeStartEnabled = booleanParam("tapeStart", false);
 const tapeStopEnabled = booleanParam("tapeStop", false);
+const showEmptySlots = booleanParam("showEmptySlots", true);
 
 fetchRifffData(rifffUrl)
     .then(async (sharedRifff) => {
@@ -139,17 +140,26 @@ fetchRifffData(rifffUrl)
             updatePlayButton(isPlaying);
         });
 
-        muteButtons.forEach((button, slotIndex) => {
-            const stemIndex = player.getStemIndexForSlot(slotIndex);
+        // Layer colours are listed per loop, i.e. in stem order
+        const stemButtons = [];
+
+        muteButtons.forEach((button, buttonIndex) => {
+            const stemIndex = showEmptySlots ? player.getStemIndexForSlot(buttonIndex) : buttonIndex;
             const stem = player.stems[stemIndex];
 
             if (!stem) {
-                button.style.display = "none";
+                if (showEmptySlots) {
+                    button.classList.add("empty");
+                    button.disabled = true;
+                } else {
+                    button.style.display = "none";
+                }
                 return;
             }
 
+            stemButtons[stemIndex] = button;
             button.on = stem.muted;
-            button.color = layerColours[slotIndex];
+            button.color = layerColours[stemIndex];
 
             button.addEventListener("click", () => {
                 const muted = !player.stems[stemIndex].muted;
@@ -182,8 +192,8 @@ fetchRifffData(rifffUrl)
             player.stems.forEach((stem, index) => {
                 const amp = player.getStemAmplitude(index);
 
-                if (muteButtons[index]) {
-                    muteButtons[index].style.opacity = 0.8 + amp * 2;
+                if (stemButtons[index]) {
+                    stemButtons[index].style.opacity = 0.8 + amp * 2;
                 }
             });
 
