@@ -54,6 +54,10 @@ export default class LooperNode {
         return ((loopPosition % 1) + 1) % 1;
     }
 
+    get started() {
+        return this._started;
+    }
+
     get duration() {
         return this._bufferSource.buffer.duration;
     }

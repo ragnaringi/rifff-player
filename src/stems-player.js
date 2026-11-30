@@ -348,8 +348,21 @@ export class StemsPlayer {
         this._referenceStemIndex = index;
     }
 
+    // Position within the loop between 0 and 1, where 0 is the loop's start offset
     getPlaybackPosition(index = this.referenceStemIndex) {
-        return this.players[index]?.loopPlaybackPosition ?? 0;
+        const player = this.players[index];
+
+        if (!player || !player.started) {
+            return 0;
+        }
+
+        const loopDuration = this.getStemLoopDuration(index);
+        const startOffset = this.stems[index].startOffset;
+        const offsetPosition = startOffset && loopDuration > 0
+            ? (startOffset % loopDuration) / loopDuration
+            : 0;
+
+        return (((player.loopPlaybackPosition - offsetPosition) % 1) + 1) % 1;
     }
 
     getRawPlaybackPosition(index = this.referenceStemIndex) {
