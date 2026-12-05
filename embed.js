@@ -124,21 +124,57 @@ fetchRifffData(rifffUrl)
 
         let hasPlayedOnce = false;
 
-        playButton?.addEventListener("click", async () => {
-            await audioContext.resume();
-
-            const wasPlaying = player.isPlaying;
-            const isPlaying = player.toggle({
-                tapeStart: tapeStartEnabled && hasPlayedOnce,
-                tapeStop: tapeStopEnabled,
-            });
-
-            if (!wasPlaying && isPlaying) {
-                hasPlayedOnce = true;
+        // Tell the page embedding the player whether it's playing, so it can
+        // show its own controls (see "Controlling the embed" in the README).
+        const postState = () => {
+            if (window.parent === window) {
+                return;
             }
 
-            updatePlayButton(isPlaying);
+            window.parent.postMessage({
+                type: "media:state",
+                playing: player.isPlaying,
+                title: player.title,
+            }, "*");
+        };
+
+        const setPlaying = async (playing) => {
+            if (playing === player.isPlaying) {
+                return;
+            }
+
+            await audioContext.resume();
+
+            if (playing) {
+                player.play({ tapeStart: tapeStartEnabled && hasPlayedOnce });
+                hasPlayedOnce = true;
+            } else {
+                player.pause({ tapeStop: tapeStopEnabled });
+            }
+
+            updatePlayButton(player.isPlaying);
+            postState();
+        };
+
+        playButton?.addEventListener("click", () => setPlaying(!player.isPlaying));
+
+        window.addEventListener("message", (event) => {
+            if (event.source !== window.parent) {
+                return;
+            }
+
+            const { type } = event.data ?? {};
+
+            if (type === "media:play") {
+                setPlaying(true);
+            } else if (type === "media:pause") {
+                setPlaying(false);
+            } else if (type === "media:query") {
+                postState();
+            }
         });
+
+        postState();
 
         // Layer colours are listed per loop, i.e. in stem order
         const stemButtons = [];

@@ -162,6 +162,27 @@ Example:
         title="Rifff Player">
     </iframe>
 
+### Controlling the embed
+
+The page embedding the player can play and pause it with `postMessage`, and
+hears when it starts or stops, so it can show its own controls:
+
+    const frame = document.querySelector("iframe");
+
+    frame.contentWindow.postMessage({ type: "media:play" }, "*");
+    frame.contentWindow.postMessage({ type: "media:pause" }, "*");
+    frame.contentWindow.postMessage({ type: "media:query" }, "*"); // asks for the state
+
+    window.addEventListener("message", (event) => {
+        if (event.source !== frame.contentWindow) return;
+        const { type, playing, title } = event.data ?? {};
+        if (type === "media:state") console.log(title, playing ? "playing" : "paused");
+    });
+
+The embed posts `media:state` once the Rifff has loaded, whenever it starts or
+stops, and in answer to `media:query`. Starting audio needs the browser's
+permission: give the iframe `allow="autoplay"`.
+
 ## Local development
 
     npm install
